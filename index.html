@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>نظام إدارة الموظفين</title>
+    <style>
+        /* التنسيق العام */
+        body { background-color: #f0f2f5; font-family: sans-serif; display: flex; justify-content: center; padding: 20px; margin: 0; }
+        .container { width: 100%; max-width: 600px; background: white; padding: 20px; border-radius: 15px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+        h2, h3 { text-align: center; color: #333; }
+        button { width: 100%; padding: 12px; margin: 5px 0; border-radius: 10px; border: none; color: white; font-weight: bold; cursor: pointer; transition: 0.3s; }
+        button:hover { opacity: 0.8; }
+        input { width: 100%; padding: 10px; margin: 8px 0; border-radius: 8px; border: 1px solid #ddd; box-sizing: border-box; }
+        label { font-size: 14px; font-weight: bold; color: #555; display: block; margin-top: 10px; }
+        .hidden { display: none; }
+        .worker-item { display: flex; justify-content: space-between; align-items: center; background: #fff; padding: 8px; margin-bottom: 5px; border-radius: 8px; border-right: 4px solid #1a73e8; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+        .log-card { background: #fdfdfd; padding: 15px; margin-bottom: 10px; border-radius: 10px; border: 1px solid #eee; border-right: 5px solid #27ae60; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div id="mainMenu">
+            <h2>القائمة الرئيسية</h2>
+            <button onclick="showSection('attendance')" style="background-color: #1a73e8;">تسجيل دوام الموظفين</button>
+            <button onclick="showSection('daysTable')" style="background-color: #f39c12;">جدول الأيام</button>
+        </div>
+
+        <div id="attendanceSection" class="hidden">
+            <button onclick="showSection('main')" style="background-color: #70757a; width: auto; padding: 5px 15px;">⬅ عودة</button>
+            <div style="display: flex; gap: 20px; flex-wrap: wrap; margin-top: 15px;">
+                <div style="flex: 1; min-width: 220px; background: #f9f9f9; padding: 15px; border-radius: 12px;">
+                    <h4>سجل العمال</h4>
+                    <input type="text" id="searchInput" onkeyup="searchWorkers()" placeholder="🔍 ابحث عن اسم...">
+                    <div style="display: flex; gap: 5px;">
+                        <input type="text" id="newWorkerInput" placeholder="أضف اسم جديد..." style="margin:0;">
+                        <button onclick="addNewWorker()" style="width: auto; background: #34a853; margin:0; padding: 0 15px;">+</button>
+                    </div>
+                    <hr>
+                    <div id="quickWorkersList"></div>
+                </div>
+                <div style="flex: 1.5; min-width: 250px;">
+                    <h3>تسجيل الحضور</h3>
+                    <input type="text" id="workerName" placeholder="اسم الموظف">
+                    <label>🕒 وقت الحضور:</label>
+                    <input type="time" id="workerTime">
+                    <label>🕒 وقت المغادرة:</label>
+                    <input type="time" id="exitTime">
+                    <label>📅 التاريخ:</label>
+                    <input type="date" id="workDate">
+                    <label>📝 ملاحظات:</label>
+                    <input type="text" id="workerNote" placeholder="أي ملاحظات إضافية...">
+                    <button onclick="addEntry()" style="background-color: #34a853; margin-top: 15px;">حفظ في الجدول</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="daysTableSection" class="hidden">
+            <button onclick="showSection('main')" style="background-color: #70757a; width: auto; padding: 5px 15px;">⬅ عودة</button>
+            <h3>سجل الأيام المسجلة</h3>
+            <div id="daysList"></div>
+            <div id="dayDetails" class="hidden" style="margin-top: 20px; border-top: 2px solid #ddd; padding-top: 15px;">
+                <h4 id="selectedDateTitle" style="color: #1a73e8;"></h4>
+                <div id="workerDetailsList"></div>
+            </div>
+        </div>
+    </div>
+
+    <script> function deleteEntry(index, date) {
+    if (confirm("هل أنت متأكد من حذف سجل هذا الموظف نهائياً؟")) {
+        // حذف السجل من المصفوفة باستخدام الفهرس (index)
+        logs.splice(index, 1);
+        
+        // تحديث التخزين المحلي
+        localStorage.setItem('attendanceLogs', JSON.stringify(logs));
+        
+        // إعادة تحديث الواجهة فوراً لرؤية النتيجة
+        showDayDetails(date);
+        renderDays(); // لتحديث القائمة الرئيسية في حال كان اليوم أصبح فارغاً
+        
+        alert("تم حذف السجل بنجاح.");
+    }
+}                         function editEntry(index) {
+    let worker = logs[index]; // جلب بيانات الموظف المختار
+
+    // 1. الانتقال لواجهة التسجيل
+    showSection('attendance');
+
+    // 2. تعبئة الخانات بالبيانات الحالية
+    document.getElementById('workerName').value = worker.name;
+    document.getElementById('workerTime').value = worker.time;
+    document.getElementById('exitTime').value = worker.exitTime === "--:--" ? "" : worker.exitTime;
+    document.getElementById('workDate').value = worker.date;
+    document.getElementById('workerNote').value = worker.note === "لا توجد ملاحظات" ? "" : worker.note;
+
+    // 3. حذف السجل القديم من المصفوفة (لكي لا يتكرر عند الضغط على حفظ)
+    logs.splice(index, 1);
+    localStorage.setItem('attendanceLogs', JSON.stringify(logs));
+    
+    alert("تم سحب البيانات.. قم بالتعديل ثم اضغط 'حفظ في الجدول'");
+}
+        let baseWorkers = JSON.parse(localStorage.getItem('baseWorkers')) || ["علي", "أحمد", "محمد"];
+        let logs = JSON.parse(localStorage.getItem('attendanceLogs')) || [];
+
+        function showSection(section) {
+            document.getElementById('mainMenu').classList.add('hidden');
+            document.getElementById('attendanceSection').classList.add('hidden');
+            document.getElementById('daysTableSection').classList.add('hidden');
+            if (section === 'attendance') {
+                document.getElementById('attendanceSection').classList.remove('hidden');
+                renderQuickList();
+            } else if (section === 'daysTable') {
+                document.getElementById('daysTableSection').classList.remove('hidden');
+                renderDays();
+            } else {
+                document.getElementById('mainMenu').classList.remove('hidden');
+            }
+        }
+
+        function renderQuickList() {
+            let list = document.getElementById('quickWorkersList');
+            list.innerHTML = "";
+            baseWorkers.forEach((worker, index) => {
+                list.innerHTML += `
+                    <div class="worker-item">
+                        <span onclick="fillWorker('${worker}')" style="cursor:pointer; flex:1;">${worker}</span>
+                        <div style="display:flex; gap:5px;">
+                            <button onclick="fillWorker('${worker}')" style="width:auto; padding:2px 8px; background:#1a73e8; margin:0;">+</button>
+                            <button onclick="deleteWorker(${index})" style="width:auto; padding:2px 8px; background:#ea4335; margin:0;">x</button>
+                        </div>
+                    </div>`;
+            });
+        }
+
+        function addNewWorker() {
+            let name = document.getElementById('newWorkerInput').value.trim();
+            if(name) {
+                baseWorkers.push(name);
+                localStorage.setItem('baseWorkers', JSON.stringify(baseWorkers));
+                renderQuickList();
+                document.getElementById('newWorkerInput').value = "";
+            }
+        }
+
+        function deleteWorker(index) {
+            if(confirm("هل تريد حذف العامل من السجل؟")) {
+                baseWorkers.splice(index, 1);
+                localStorage.setItem('baseWorkers', JSON.stringify(baseWorkers));
+                renderQuickList();
+            }
+        }
+
+        function searchWorkers() {
+            let input = document.getElementById('searchInput').value.toLowerCase();
+            let items = document.getElementsByClassName('worker-item');
+            for (let item of items) {
+                let name = item.getElementsByTagName('span')[0].innerText.toLowerCase();
+                item.style.display = name.includes(input) ? "" : "none";
+            }
+        }
+
+        function fillWorker(name) {
+            document.getElementById('workerName').value = name;
+            let now = new Date();
+            document.getElementById('workerTime').value = now.getHours().toString().padStart(2, '0') + ":" + now.getMinutes().toString().padStart(2, '0');
+        }
+
+        function addEntry() {
+            let name = document.getElementById('workerName').value;
+            let time = document.getElementById('workerTime').value;
+            let exitTime = document.getElementById('exitTime').value || "--:--";
+            let date = document.getElementById('workDate').value;
+            let note = document.getElementById('workerNote').value || "لا توجد ملاحظات";
+
+            if(name && time && date) {
+                let exists = logs.some(log => log.name === name && log.date === date);
+                if(exists) { alert("هذا الموظف مسجل اليوم!"); return; }
+
+                logs.push({name, time, exitTime, date, note});
+                localStorage.setItem('attendanceLogs', JSON.stringify(logs));
+                alert('تم الحفظ!');
+                document.getElementById('workerNote').value = "";
+                showSection('main');
+            } else { alert("يرجى ملء الاسم والوقت والتاريخ"); }
+        }
+
+        function renderDays() {
+            let list = document.getElementById('daysList');
+            list.innerHTML = "";
+            let dates = [...new Set(logs.map(l => l.date))].sort().reverse();
+            dates.forEach(d => {
+                list.innerHTML += `<div onclick="showDayDetails('${d}')" style="padding:15px; background:#e3f2fd; margin:10px 0; border-radius:10px; cursor:pointer; border-right:5px solid #1a73e8; font-weight:bold;">📅 ${d}</div>`;
+            });
+        }
+
+     function showDayDetails(date) {
+    document.getElementById('dayDetails').classList.remove('hidden');
+    document.getElementById('selectedDateTitle').innerText = "سجل يوم: " + date;
+    let detailsList = document.getElementById('workerDetailsList');
+    detailsList.innerHTML = "";
+    
+    // البحث في السجلات وعرض الموظفين لهذا التاريخ
+    logs.forEach((worker, index) => {
+        if (worker.date === date) {
+            detailsList.innerHTML += `
+                <div class="log-card">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <div style="font-weight:bold; color:#1a73e8;">👤 ${worker.name}</div>
+                        <div style="display: flex; gap: 5px;">
+                            <button onclick="editEntry(${index})" style="width:auto; padding:5px 10px; background:#f39c12; margin:0; font-size:12px;">تعديل 📝</button>
+                            <button onclick="deleteEntry(${index}, '${date}')" style="width:auto; padding:5px 10px; background:#ea4335; margin:0; font-size:12px;">حذف 🗑️</button>
+                        </div>
+                    </div>
+                    <div style="font-size:13px; color:#555; margin:5px 0;">🕒 دخول: ${worker.time} | خروج: ${worker.exitTime}</div>
+                    <div style="font-size:13px; background:#fff; padding:5px; border-radius:5px; border:1px dashed #ccc;">📝 ${worker.note}</div>
+                </div>`;
+        }
+    });
+}
+    
+
+    </script>
+</body>
+</html>
